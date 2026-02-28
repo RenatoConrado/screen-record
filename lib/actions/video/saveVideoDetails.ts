@@ -1,18 +1,48 @@
+'use server';
+import db from '@/drizzle/db';
+import { videos } from '@/drizzle/schema';
+import { getSessionUserId, validateUser } from '@/lib/actions/video/helpers/auth';
 import { auth } from '@/lib/auth';
-import bunnyFetcher from '@/lib/functions/bunnyFetcher';
-import { getSessionUserId } from '@/lib/functions/utils';
-import type { VideoVisibility } from '@/utils/constants';
+import bunnyFetcher, { getEnv } from '@/lib/functions/bunnyFetcher';
+import { IFRAME_EMBED_URL, type VideoVisibility } from '@/utils/constants';
+import { revalidatePath } from 'next/dist/server/web/spec-extension/revalidate';
 
-export default async function VideoDetails(
+async function revalidatePaths(paths: string[]) {
+  paths;
+}
+
+const VIDEO_STREAM_URL = getEnv(`BUNNY_STREAM_URL`);
+const LIBRARY_ID = getEnv(`BUNNY_LIBRARY_ID`);
+
+interface VideoDetails {
   videoId: string,
   title: string,
   description: string,
-  thumbnail: string,
-  tags: string | string[],
+  thumbnailUrl: string,
   visibility: VideoVisibility,
-  duration?: number | null
-) {
-  const userId = await getSessionUserId(auth);
+  duration?: number | null;
+}
 
-  await bunnyFetcher(``)
-};
+export async function saveVideoDetails(details: VideoDetails) {
+  const { videoId, title, description } = details;
+
+  const userId = await getSessionUserId(auth);
+  await validateUser(videoId);
+
+  const postBunny = await bunnyFetcher(`${VIDEO_STREAM_URL}/library/${LIBRARY_ID}/videos/${videoId}`, {
+    method: 'POST',
+    bunnyType: 'stream',
+    body: { title, description },
+    expectJson: true
+  });
+  console.log('save: ', postBunny);
+
+  const insertDB = await db.insert(videos).values({
+    ...details,
+    videoUrl: `${IFRAME_EMBED_URL}/${LIBRARY_ID}/${videoId}`,
+    userId,
+  });
+  console.log('insert database: ', insertDB);
+
+  ['/'].forEach(p => revalidatePath(p));
+}

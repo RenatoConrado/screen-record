@@ -16,7 +16,9 @@ interface inputProps extends Common {
 
 interface SelectProps extends Common {
   type: 'select';
-  options: Array<{ value: string, label: string }>;
+  options: Array<{ value: string, label: string; }>;
 }
 
-export type FormFieldsProps = inputProps | SelectProps;
+type FormFieldProps = inputProps | SelectProps;
+
+export default FormFieldProps;

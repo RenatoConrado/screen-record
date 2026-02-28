@@ -6,6 +6,10 @@ export interface MediaStreams {
   hasDisplayAudio: boolean;
 }
 
+function enableTrack(track: MediaStreamTrack): void {
+  track.enabled = true;
+}
+
 export async function getMediaStreams(withMic: boolean): Promise<MediaStreams> {
   const displayStream = await navigator.mediaDevices.getDisplayMedia({
     video: DefaultConfigs.video,
@@ -18,13 +22,9 @@ export async function getMediaStreams(withMic: boolean): Promise<MediaStreams> {
   if (withMic) {
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-      micStream.getAudioTracks().forEach((track: MediaStreamTrack) => {
-        track.enabled = true;
-      });
+      micStream.getAudioTracks().forEach(enableTrack);
     } catch (e) {
       console.error('Failed to get microphone:', e);
-      micStream = null;
     }
   }
 
@@ -37,11 +37,11 @@ function mixAudio(
   stream: MediaStream,
   newGain: number
 ): void {
-  const gainNode = audioContext.createGain();
-  gainNode.gain.value = newGain;
+  const node = audioContext.createGain();
+  node.gain.value = newGain;
 
   audioContext.createMediaStreamSource(stream)
-    .connect(gainNode)
+    .connect(node)
     .connect(destination);
 }
 
@@ -63,44 +63,40 @@ export function createAudioMixer(
 }
 
 export function setupMediaRecorder(mediaStream: MediaStream): MediaRecorder {
-  let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(mediaStream, DefaultConfigs.recording);
+    return new MediaRecorder(mediaStream, DefaultConfigs.recording);
   } catch (e) {
     console.error('Cannot setup Media Recorder using default config', e);
-    recorder = new MediaRecorder(mediaStream);
+    return new MediaRecorder(mediaStream);
   }
-  return recorder;
 }
 
-type Resolve = (value: (number | PromiseLike<number | null> | null)) => void;
-
-function resolver(resolve: Resolve, url: string) {
-  const video = document.createElement('video');
-  video.preload = 'metadata';
-
-  let duration: number | null = null;
-  if (isFinite(video.duration) && video.duration)
-    duration = Math.round(video.duration);
-
-  video.onloadedmetadata = () => {
-    URL.revokeObjectURL(video.src);
-    resolve(duration);
-  };
-
-  video.onerror = () => {
-    URL.revokeObjectURL(video.src);
-    resolve(null);
-  };
-
-  video.src = url;
+function getDuration(duration: number) {
+  if (isFinite(duration) && duration > 0)
+    return Math.round(duration);
+  return null;
 }
 
 export function getVideoDuration(url: string): Promise<number | null> {
-  return new Promise(resolve => resolver(resolve, url));
+  return new Promise(resolve => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+
+    video.onloadedmetadata = () => {
+      URL.revokeObjectURL(video.src);
+      resolve(getDuration(video.duration));
+    };
+
+    video.onerror = () => {
+      URL.revokeObjectURL(video.src);
+      resolve(null);
+    };
+
+    video.src = url;
+  });
 }
 
-interface RecordingHandlers {
+export interface RecordingHandlers {
   onDataAvailable: (e: BlobEvent) => void;
   onStop: () => void;
 }
@@ -109,5 +105,38 @@ export function setupRecording(
   mediaStream: MediaStream,
   { onDataAvailable, onStop }: RecordingHandlers
 ): MediaRecorder {
+  const recorder = setupMediaRecorder(mediaStream);
 
+  recorder.ondataavailable = onDataAvailable;
+  recorder.onstop = onStop;
+
+  return recorder;
+}
+
+function stopStreamTrack(stream: MediaStream): void {
+  stream.getTracks().forEach(track => track.stop());
+}
+
+export function cleanupRecording(
+  recorder: MediaRecorder | null,
+  mediaStream: MediaStream | null,
+  originalStreams?: MediaStream[]
+): void {
+  if (recorder && recorder.state !== 'inactive')
+    recorder.stop();
+
+  if (mediaStream)
+    stopStreamTrack(mediaStream);
+
+  if (originalStreams)
+    originalStreams.forEach(stopStreamTrack);
+}
+
+export type RecordingBlob = { blob: Blob; url: string; }
+
+export function createRecordingBlob(chunks: Blob[]): RecordingBlob {
+  const blob = new Blob(chunks, { type: 'video/webm' });
+  const url = URL.createObjectURL(blob);
+
+  return { blob, url };
 }

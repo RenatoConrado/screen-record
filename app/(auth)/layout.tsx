@@ -5,5 +5,5 @@ interface props {
 }
 
 export default function Layout(p: props) {
-  return <div>{p.children}</div>;
+  return <main className='sign-in'>{p.children}</main>;
 }

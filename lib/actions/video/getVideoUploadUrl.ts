@@ -1,24 +1,33 @@
 'use server';
+import { getSessionUserId } from '@/lib/actions/video/helpers/auth';
 import { auth } from '@/lib/auth';
 import bunnyFetcher, { getEnv } from '@/lib/functions/bunnyFetcher';
-import { getSessionUserId } from '@/lib/functions/utils';
 
-const VIDEO_STREAM_URL = getEnv(`NEXT_PUBLIC_BUNNY_STREAM_URL`);
+const VIDEO_STREAM_URL = getEnv(`BUNNY_STREAM_URL`);
 const LIBRARY_ID = getEnv(`BUNNY_LIBRARY_ID`);
 const STREAM_PASSWORD = getEnv(`BUNNY_STREAM_PASSWORD`);
 
-export type VideoUpload = { videoId: unknown, uploadUrl: string, accessKey: string }
+export type VideoResponse = { guid: string, status: number, encodeProgress?: number }
+export type VideoUpload = { videoId: string, videoUploadUrl: string, videoAccessKey: string }
 
-export default async function videoUploadUrl(): Promise<VideoUpload> {
+export async function getVideoUploadUrl(): Promise<VideoUpload> {
   await getSessionUserId(auth);
 
-  const videoResponse = await bunnyFetcher(`${VIDEO_STREAM_URL}/${LIBRARY_ID}/videos`, {
-    method: 'POST',
-    body: { title: 'temp', collectionId: '' },
-    bunnyType: 'stream'
-  });
+  // https://docs.bunny.net/api-reference/stream/manage-videos/create-video
+  const videoResponse = await bunnyFetcher<VideoResponse>(
+    `${VIDEO_STREAM_URL}/library/${LIBRARY_ID}/videos`,
+    {
+      method: 'POST',
+      body: { title: 'temp' },
+      bunnyType: 'stream',
+      expectJson: true
+    }
+  );
 
-  const uploadUrl = `${VIDEO_STREAM_URL}/${LIBRARY_ID}/videos/${videoResponse.guid}`;
-
-  return { videoId: videoResponse.guid, uploadUrl, accessKey: STREAM_PASSWORD };
+  console.log(videoResponse);
+  return {
+    videoId: videoResponse.guid,
+    videoUploadUrl: `${VIDEO_STREAM_URL}/library/${LIBRARY_ID}/videos/${videoResponse.guid}`,
+    videoAccessKey: STREAM_PASSWORD
+  };
 }

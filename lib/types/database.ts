@@ -12,7 +12,7 @@ export interface Video {
   views: number,
   duration: number | null,
   createdAt: Date,
-  updatedAt: Date
+  updatedAt: Date;
 }
 
 export interface User {
@@ -21,8 +21,14 @@ export interface User {
   image: string | null;
 }
 
-export type VideoRecord = { video: Video, user: User | null }
+export type VideoRecord = { video: Video, user: User | null; };
 
-export type Pagination = { currentPage: number, totalPages: number, totalVideos: number, pageSize: number }
+export type Pagination = { currentPage: number, totalPages: number, totalVideos: number, pageSize: number; };
 
-export type AllVideosReturn = { videos: Array<VideoRecord>, pagination: Pagination }
+export type GetAllVideos = { videos: Array<VideoRecord>, pagination: Pagination; };
+
+export type GetAllVideosByUser = {
+  user: User & { email: string; };
+  videos: VideoRecord[];
+  count: number;
+};
